@@ -1,0 +1,27 @@
+# Documentación y datos privados (no versionar en público)
+spec_simulacion_pu.md
+PY.txt
+investigacion_privada/
+*.xlsx
+*.xls
+*.docx
+*.jpg
+*.jpeg
+salida_simulacion/resultados_espuma_L25cm.csv
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+.venv/
+venv/
+
+# Sistema e IDE
+Thumbs.db
+.DS_Store
+.vscode/
+
+# Artefactos temporales, grabaciones y entorno
+*.mp4
+*.log
+.env

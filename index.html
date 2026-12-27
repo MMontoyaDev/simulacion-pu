@@ -1,0 +1,2267 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulación 3D · Espuma Flexible de Poliuretano (L = 25 cm)</title>
+  <link rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f172a'/%3E%3Crect x='6' y='14' width='20' height='12' rx='2' fill='%23f5e6c4' stroke='%2338bdf8' stroke-width='2'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg-app: #0b1120;
+      --bg-panel: rgba(15, 23, 42, 0.94);
+      --bg-card: rgba(30, 41, 59, 0.72);
+      --border-subtle: rgba(148, 163, 184, 0.18);
+      --border-strong: rgba(148, 163, 184, 0.34);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-cyan: #38bdf8;
+      --accent-amber: #f59e0b;
+      --accent-green: #22c55e;
+      --accent-red: #f43f5e;
+      --accent-purple: #a855f7;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-layout {
+      display: grid;
+      grid-template-columns: 1fr 410px;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* ==================== 3D VIEWPORT ==================== */
+    .viewport-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 46% 38%, #1e293b 0%, #0f172a 55%, #070b14 100%);
+    }
+
+    #canvas-3d {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #canvas-3d:active {
+      cursor: grabbing;
+    }
+
+    /* Viewport Overlays */
+    .viewport-top-bar {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 12px;
+    }
+
+    .title-pill {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .title-pill h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title-pill .subtitle {
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge-ok {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      background: rgba(34, 197, 94, 0.16);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .viewport-actions {
+      pointer-events: auto;
+      display: flex;
+      gap: 6px;
+    }
+
+    .overlay-btn {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 7px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .overlay-btn:hover {
+      border-color: var(--accent-cyan);
+      background: rgba(30, 41, 59, 0.92);
+    }
+
+    /* Thermal Legend Overlay */
+    .thermal-legend {
+      position: absolute;
+      left: 16px;
+      bottom: 16px;
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 10px 13px;
+      width: 288px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .thermal-legend.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+    }
+
+    .thermal-legend-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .thermal-bar-wrap {
+      position: relative;
+      height: 12px;
+      border-radius: 6px;
+      background: linear-gradient(90deg,
+          #161452 0%,
+          #5b1a85 20%,
+          #b8296f 42%,
+          #ec582f 65%,
+          #f9a825 84%,
+          #fff7c2 100%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+
+    .thermal-marker {
+      position: absolute;
+      top: -4px;
+      width: 3px;
+      height: 18px;
+      border-radius: 2px;
+      transform: translateX(-50%);
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+      transition: left 0.06s linear;
+    }
+
+    .thermal-marker.core {
+      background: #ffffff;
+    }
+
+    .thermal-marker.skin {
+      background: #38bdf8;
+    }
+
+    .thermal-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text-secondary);
+      margin-top: 5px;
+    }
+
+    .thermal-readouts {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 10.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .phase-chip {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .phase-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    /* Loading / Error Overlay */
+    .status-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(11, 17, 32, 0.9);
+      z-index: 20;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-primary);
+    }
+
+    .status-overlay.hidden {
+      display: none;
+    }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid rgba(56, 189, 248, 0.25);
+      border-top-color: var(--accent-cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* ==================== HUD SIDE PANEL ==================== */
+    .hud-panel {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 12px 14px;
+      gap: 10px;
+    }
+
+    .hud-section {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 10px 11px;
+    }
+
+    .section-header {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Playback Controls */
+    .playback-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-width: 90px;
+      transition: filter 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.12);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-icon {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: 12px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-icon:hover {
+      border-color: var(--border-strong);
+      background: rgba(51, 65, 85, 0.65);
+    }
+
+    .speed-group {
+      display: inline-flex;
+      margin-left: auto;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .speed-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .speed-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      color: var(--accent-cyan);
+    }
+
+    .speed-btn:hover:not(.active) {
+      color: var(--text-primary);
+    }
+
+    /* Timeline Slider */
+    .timeline-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 5px;
+    }
+
+    .time-readout {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+    }
+
+    .time-total {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .timeline-slider {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+      height: 6px;
+    }
+
+    .timeline-ticks {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 3px;
+      font-size: 9.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text-muted);
+    }
+
+    .timeline-ticks button {
+      background: none;
+      border: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      padding: 1px 3px;
+      border-radius: 3px;
+    }
+
+    .timeline-ticks button:hover {
+      color: var(--accent-cyan);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    /* View Mode Segmented Control */
+    .mode-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 3px;
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 4px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-align: center;
+    }
+
+    .mode-btn:hover:not(.active) {
+      color: var(--text-primary);
+      background: rgba(51, 65, 85, 0.35);
+    }
+
+    .mode-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+    }
+
+    /* Live KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .kpi-item {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+
+    .kpi-label {
+      font-size: 10px;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .kpi-value {
+      margin-top: 2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .kpi-sub {
+      font-size: 9.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    /* Real-time Charts */
+    .charts-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .chart-card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 6px 8px 4px;
+    }
+
+    .chart-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 3px;
+      font-size: 10.5px;
+    }
+
+    .chart-title {
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 8px;
+      font-size: 9.5px;
+      color: var(--text-secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 3px;
+      vertical-align: middle;
+    }
+
+    canvas.telemetry-chart {
+      display: block;
+      width: 100%;
+      height: 82px;
+      cursor: crosshair;
+    }
+
+    /* Custom Scrollbar for HUD */
+    .hud-panel::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .hud-panel::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .hud-panel::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 3px;
+    }
+
+    @media (max-width: 980px) {
+      .app-layout {
+        grid-template-columns: 1fr;
+        grid-template-rows: 52vh 48vh;
+      }
+
+      .hud-panel {
+        height: 48vh;
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+      }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+
+<body>
+  <div class="app-layout">
+    <!-- 3D Viewport -->
+    <main class="viewport-container">
+      <canvas id="canvas-3d"></canvas>
+
+      <div class="viewport-top-bar">
+        <div class="title-pill">
+          <h1>
+            Espuma Flexible de Poliuretano · 3D
+            <span id="validation-badge" class="badge-ok">Validación: ...</span>
+          </h1>
+          <div class="subtitle">
+            <span id="meta-cube">Recipiente cúbico metálico 25 × 25 × 25 cm</span>
+            <span>·</span>
+            <span id="meta-mass">m₀ = 509.57 g</span>
+            <span>·</span>
+            <span>Arrastra para rotar · Rueda para zoom</span>
+          </div>
+        </div>
+        <div class="viewport-actions">
+          <button id="btn-reset-cam" class="overlay-btn" title="Restablecer cámara">Vista inicial</button>
+          <button id="btn-front-cam" class="overlay-btn" title="Vista frontal / corte">Vista frontal</button>
+        </div>
+      </div>
+
+      <!-- Thermal Scale Legend (shown in Térmica & Corte transversal) -->
+      <div id="thermal-legend" class="thermal-legend hidden">
+        <div class="thermal-legend-title">
+          <span>Escala Termográfica</span>
+          <span>Bi ≈ 13 (Núcleo → Piel)</span>
+        </div>
+        <div class="thermal-bar-wrap">
+          <div id="marker-skin" class="thermal-marker skin" style="left: 5%;" title="Temperatura piel"></div>
+          <div id="marker-core" class="thermal-marker core" style="left: 5%;" title="Temperatura núcleo"></div>
+        </div>
+        <div class="thermal-ticks">
+          <span>20°C</span>
+          <span>50°C</span>
+          <span>80°C</span>
+          <span>110°C</span>
+          <span>140°C</span>
+        </div>
+        <div class="thermal-readouts">
+          <span style="color: #ffffff;">● Núcleo: <strong id="leg-core">22.8 °C</strong></span>
+          <span style="color: #38bdf8;">● Piel: <strong id="leg-skin">22.8 °C</strong></span>
+        </div>
+      </div>
+
+      <!-- Live Phase Indicator -->
+      <div class="phase-chip">
+        <span id="phase-dot" class="phase-dot"></span>
+        <span>Fase: <strong id="phase-label" style="color: #f8fafc;">Mezcla líquida inicial</strong></span>
+      </div>
+
+      <!-- Loading / Error Overlay -->
+      <div id="status-overlay" class="status-overlay">
+        <div class="spinner"></div>
+        <div id="status-text">Cargando telemetría 3D (telemetria_espuma_3d_L25cm.json)...</div>
+      </div>
+    </main>
+
+    <!-- HUD Telemetry Panel -->
+    <aside class="hud-panel">
+      <!-- Playback Controls -->
+      <section class="hud-section">
+        <div class="section-header">
+          <span>Control de Simulación</span>
+          <span id="frame-counter" style="font-family: monospace; color: var(--text-muted);">Frame 0 / 5400</span>
+        </div>
+        <div class="playback-row">
+          <button id="btn-play" class="btn-primary" type="button">▶ Play</button>
+          <button id="btn-restart" class="btn-icon" type="button" title="Reiniciar a t = 0 s">⏮ 0 s</button>
+          <div class="speed-group" role="group" aria-label="Velocidad de reproducción">
+            <button class="speed-btn active" data-speed="1" type="button">1×</button>
+            <button class="speed-btn" data-speed="5" type="button">5×</button>
+            <button class="speed-btn" data-speed="10" type="button">10×</button>
+          </div>
+        </div>
+        <div class="timeline-header">
+          <span id="time-display" class="time-readout">t = 0.00 s</span>
+          <span id="time-total" class="time-total">/ 180.0 s</span>
+        </div>
+        <input id="timeline-slider" class="timeline-slider" type="range" min="0" max="5400" step="1" value="0"
+          aria-label="Barra de tiempo" />
+        <div class="timeline-ticks">
+          <button type="button" data-jump="0">0 s</button>
+          <button type="button" data-jump="30">30 s</button>
+          <button type="button" data-jump="60">60 s</button>
+          <button type="button" data-jump="90">90 s</button>
+          <button type="button" data-jump="120">120 s</button>
+          <button type="button" data-jump="150">150 s</button>
+          <button type="button" data-jump="180">180 s</button>
+        </div>
+      </section>
+
+      <!-- View Mode Selector -->
+      <section class="hud-section">
+        <div class="section-header">
+          <span>Modo de Visualización</span>
+          <span id="mode-hint" style="text-transform: none; letter-spacing: 0; color: var(--text-muted);">PBR · Líquido
+            → Poroso</span>
+        </div>
+        <div class="mode-group" role="group" aria-label="Modo de vista 3D">
+          <button class="mode-btn active" data-mode="realistic" type="button">Realista</button>
+          <button class="mode-btn" data-mode="thermal" type="button">Térmica</button>
+          <button class="mode-btn" data-mode="cross-section" type="button">Corte transversal</button>
+        </div>
+      </section>
+
+      <!-- Real-Time KPIs -->
+      <section class="hud-section">
+        <div class="section-header">
+          <span>Telemetría Instantánea</span>
+          <span id="roughness-readout" style="font-family: monospace; color: var(--text-muted);">Rugosidad: 0.12</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-item">
+            <div class="kpi-label"><span>Altura h(t)</span><span style="color: var(--accent-cyan);">cm</span></div>
+            <div id="kpi-h" class="kpi-value" style="color: var(--accent-cyan);">0.76 cm</div>
+            <div id="kpi-v" class="kpi-sub">Vol: 475 cm³</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span>Temp. Núcleo T</span><span style="color: var(--accent-red);">°C</span></div>
+            <div id="kpi-t" class="kpi-value" style="color: #fb7185;">22.75 °C</div>
+            <div id="kpi-tskin" class="kpi-sub">Piel est.: 22.8 °C</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span>Conversión Gel / Blow</span><span style="color: var(--accent-green);">%</span>
+            </div>
+            <div id="kpi-x" class="kpi-value" style="font-size: 13px;">0.0% / 0.0%</div>
+            <div id="kpi-visc" class="kpi-sub">μ* norm: 0.000</div>
+          </div>
+          <div class="kpi-item">
+            <div class="kpi-label"><span>Densidad / Porosidad</span><span
+                style="color: var(--accent-purple);">kg/m³</span></div>
+            <div id="kpi-rho" class="kpi-value" style="color: #c084fc;">1072.2</div>
+            <div id="kpi-por" class="kpi-sub">Porosidad ε: 0.0%</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Real-Time Synchronized Charts -->
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-title-row">
+            <span class="chart-title">Altura h(t) [cm]</span>
+            <span class="chart-legend">
+              <span><i class="legend-dot" style="background:#38bdf8;"></i>Simulada</span>
+              <span><i class="legend-dot" style="background:#f43f5e;"></i>Ref.</span>
+            </span>
+          </div>
+          <canvas id="chart-h" class="telemetry-chart"></canvas>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-row">
+            <span class="chart-title">Temperatura T(t) [°C]</span>
+            <span class="chart-legend">
+              <span><i class="legend-dot" style="background:#fb7185;"></i>T núcleo</span>
+              <span><i class="legend-dot" style="background:#64748b;"></i>T amb</span>
+            </span>
+          </div>
+          <canvas id="chart-t" class="telemetry-chart"></canvas>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-row">
+            <span class="chart-title">Conversiones X_OH / X_H2O</span>
+            <span class="chart-legend">
+              <span><i class="legend-dot" style="background:#4ade80;"></i>X_OH (Gel)</span>
+              <span><i class="legend-dot" style="background:#fbbf24;"></i>X_H2O (Blow)</span>
+            </span>
+          </div>
+          <canvas id="chart-x" class="telemetry-chart"></canvas>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-title-row">
+            <span class="chart-title">Densidad Aparente ρ(t) [kg/m³]</span>
+            <span class="chart-legend">
+              <span><i class="legend-dot" style="background:#c084fc;"></i>ρ (log)</span>
+              <span><i class="legend-dot" style="background:#22d3ee;"></i>ε (%)</span>
+            </span>
+          </div>
+          <canvas id="chart-rho" class="telemetry-chart"></canvas>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. STATE & CONSTANTS
+    // =========================================================================
+    const JSON_URL = './salida_simulacion/telemetria_espuma_3d_L25cm.json';
+
+    // Reference height curve points for L = 25 cm (from simulacion_espuma_pu.py)
+    const LAB_EXP_POINTS = [
+      [0, 0.76], [5, 0.8], [10, 0.8], [14, 0.9], [20, 2.4], [30, 4.2],
+      [40, 6.9], [50, 8.0], [60, 10.6], [70, 14.0], [80, 16.1], [90, 18.3],
+      [100, 20.1], [110, 21.8], [120, 23.4], [128, 24.0]
+    ];
+
+    const state = {
+      data: null,
+      frames: [],
+      L: 25.0,
+      fps: 30,
+      tMax: 180.0,
+      T_amb_C: 22.75,
+      playing: false,
+      speed: 1,
+      simTime: 0.0,
+      frameIdx: 0,
+      viewMode: 'realistic', // 'realistic' | 'thermal' | 'cross-section'
+      lastRafTime: 0
+    };
+
+    // DOM references
+    const elCanvas3D = document.getElementById('canvas-3d');
+    const elStatusOverlay = document.getElementById('status-overlay');
+    const elStatusText = document.getElementById('status-text');
+    const elValidationBadge = document.getElementById('validation-badge');
+    const elMetaCube = document.getElementById('meta-cube');
+    const elMetaMass = document.getElementById('meta-mass');
+    const elThermalLegend = document.getElementById('thermal-legend');
+    const elMarkerCore = document.getElementById('marker-core');
+    const elMarkerSkin = document.getElementById('marker-skin');
+    const elLegCore = document.getElementById('leg-core');
+    const elLegSkin = document.getElementById('leg-skin');
+    const elPhaseDot = document.getElementById('phase-dot');
+    const elPhaseLabel = document.getElementById('phase-label');
+
+    const elBtnPlay = document.getElementById('btn-play');
+    const elBtnRestart = document.getElementById('btn-restart');
+    const elTimeline = document.getElementById('timeline-slider');
+    const elTimeDisplay = document.getElementById('time-display');
+    const elTimeTotal = document.getElementById('time-total');
+    const elFrameCounter = document.getElementById('frame-counter');
+    const elModeHint = document.getElementById('mode-hint');
+    const elRoughnessReadout = document.getElementById('roughness-readout');
+
+    const elKpiH = document.getElementById('kpi-h');
+    const elKpiV = document.getElementById('kpi-v');
+    const elKpiT = document.getElementById('kpi-t');
+    const elKpiTSkin = document.getElementById('kpi-tskin');
+    const elKpiX = document.getElementById('kpi-x');
+    const elKpiVisc = document.getElementById('kpi-visc');
+    const elKpiRho = document.getElementById('kpi-rho');
+    const elKpiPor = document.getElementById('kpi-por');
+
+    const chartCanvases = {
+      h: document.getElementById('chart-h'),
+      t: document.getElementById('chart-t'),
+      x: document.getElementById('chart-x'),
+      rho: document.getElementById('chart-rho')
+    };
+
+    // =========================================================================
+    // 2. THREE.JS SCENE SETUP (1 unit = 1 cm, interior base strictly at y = 0)
+    // =========================================================================
+    const renderer = new THREE.WebGLRenderer({
+      canvas: elCanvas3D,
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.5, 400);
+    // Front-left 3/4 view: keeps the right-edge graduated ruler cleanly on the right
+    // without ever obstructing the foam, and frames 0..25 cm completely inside the viewport.
+    const DEFAULT_CAM_POS = new THREE.Vector3(-23, 24.5, 63);
+    const DEFAULT_CAM_TARGET = new THREE.Vector3(4.0, 12.0, 0.0);
+    camera.position.copy(DEFAULT_CAM_POS);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.target.copy(DEFAULT_CAM_TARGET);
+    controls.minDistance = 18;
+    controls.maxDistance = 110;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.update();
+
+    // Studio Laboratory Lighting
+    const hemiLight = new THREE.HemisphereLight(0xe2ecff, 0x1e293b, 0.75);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff6e8, 1.9);
+    keyLight.position.set(32, 48, 36);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 10;
+    keyLight.shadow.camera.far = 140;
+    const dShadow = 28;
+    keyLight.shadow.camera.left = -dShadow;
+    keyLight.shadow.camera.right = dShadow;
+    keyLight.shadow.camera.top = dShadow;
+    keyLight.shadow.camera.bottom = -dShadow;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.65);
+    fillLight.position.set(-34, 24, 22);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.75);
+    rimLight.position.set(-14, 34, -38);
+    scene.add(rimLight);
+
+    // Laboratory Bench & Subtle Grid below the metal cube base
+    const benchGeo = new THREE.PlaneGeometry(160, 160);
+    const benchMat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.88,
+      metalness: 0.12
+    });
+    const benchMesh = new THREE.Mesh(benchGeo, benchMat);
+    benchMesh.rotation.x = -Math.PI / 2;
+    benchMesh.position.y = -0.62;
+    benchMesh.receiveShadow = true;
+    scene.add(benchMesh);
+
+    const gridHelper = new THREE.GridHelper(80, 16, 0x334155, 0x1e293b);
+    gridHelper.position.y = -0.60;
+    scene.add(gridHelper);
+
+    // =========================================================================
+    // 3. METALLIC CUBIC CONTAINER (25 x 25 x 25 cm, OPEN TOP) + CM RULER
+    // =========================================================================
+    let containerGroup = new THREE.Group();
+    scene.add(containerGroup);
+
+    let frontWallMesh = null;
+    let rulerPointerGroup = null;
+    let rulerHairline = null;
+    let rulerHairlineFrontZ = 0;
+    let rulerPointerLabelTex = null;
+    let rulerPointerLabelCtx = null;
+    let rulerPointerSprite = null;
+
+    function createRulerTexture(L) {
+      const width = 256;
+      const height = 1024;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+
+      // Brushed anodized dark-steel ruler backing
+      const grad = ctx.createLinearGradient(0, 0, width, 0);
+      grad.addColorStop(0, '#1e293b');
+      grad.addColorStop(0.5, '#334155');
+      grad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Left crisp white border edge adjacent to foam wall
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(0, 0, 5, height);
+
+      // Draw ticks from 0 cm (bottom, y = height) to L cm (top, y = 0)
+      const totalHalfCm = Math.round(L * 2);
+      for (let i = 0; i <= totalHalfCm; i++) {
+        const cm = i * 0.5;
+        const frac = cm / L;
+        // Map frac=0 -> y=height, frac=1 -> y=0 (exact UV mapping!)
+        const y = height * (1.0 - frac);
+
+        const isMajor = Math.abs(cm % 5) < 1e-6;
+        const isWhole = Math.abs(cm % 1) < 1e-6;
+
+        let tickLen = 24;
+        let lineW = 2;
+        let color = '#94a3b8';
+
+        if (isMajor) {
+          tickLen = 68;
+          lineW = 4;
+          color = '#f8fafc';
+        } else if (isWhole) {
+          tickLen = 44;
+          lineW = 2.5;
+          color = '#cbd5e1';
+        }
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineW;
+        ctx.beginPath();
+        // Clamp extreme lines slightly inward so 0 and 25 are fully visible on canvas
+        const yDraw = Math.min(height - lineW * 0.5, Math.max(lineW * 0.5, y));
+        ctx.moveTo(5, yDraw);
+        ctx.lineTo(5 + tickLen, yDraw);
+        ctx.stroke();
+
+        if (isMajor) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 34px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+          ctx.textBaseline = 'middle';
+          const yText = cm === 0 ? height - 18 : (cm === L ? 18 : y);
+          ctx.fillText(`${cm} cm`, 82, yText);
+        } else if (isWhole && (cm % 2 === 0)) {
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '600 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${cm}`, 58, y);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createPointerBadge() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 80;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      rulerPointerLabelCtx = ctx;
+      rulerPointerLabelTex = tex;
+
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        depthTest: false,
+        transparent: true
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(4.6, 1.4, 1);
+      sprite.renderOrder = 10;
+      return sprite;
+    }
+
+    function updatePointerBadge(hCm) {
+      if (!rulerPointerLabelCtx) return;
+      const ctx = rulerPointerLabelCtx;
+      const w = 256, h = 80;
+      ctx.clearRect(0, 0, w, h);
+
+      // Rounded pill
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.94)';
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(4, 6, w - 8, h - 12, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 36px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`h = ${hCm.toFixed(2)} cm`, w / 2, h / 2 + 1);
+      rulerPointerLabelTex.needsUpdate = true;
+    }
+
+    function buildContainer(L) {
+      scene.remove(containerGroup);
+      containerGroup = new THREE.Group();
+
+      const half = L / 2;
+      const wallThick = 0.22;
+
+      const metalMat = new THREE.MeshStandardMaterial({
+        color: 0x8b9bb0,
+        metalness: 0.82,
+        roughness: 0.30
+      });
+
+      const darkMetalMat = new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        metalness: 0.78,
+        roughness: 0.36
+      });
+
+      // 1. Solid metallic base plate: top surface at y = -0.02 (zero z-fighting with foam y = 0.0)
+      const baseHeight = 0.58;
+      const baseGeo = new THREE.BoxGeometry(L + 1.2, baseHeight, L + 1.2);
+      const baseMesh = new THREE.Mesh(baseGeo, darkMetalMat);
+      baseMesh.position.set(0, -0.02 - baseHeight / 2, 0);
+      baseMesh.receiveShadow = true;
+      baseMesh.castShadow = true;
+      containerGroup.add(baseMesh);
+
+      // Subtle inner floor metallic liner right at y = -0.02
+      const innerFloorGeo = new THREE.PlaneGeometry(L, L);
+      const innerFloorMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        metalness: 0.72,
+        roughness: 0.38
+      });
+      const innerFloor = new THREE.Mesh(innerFloorGeo, innerFloorMat);
+      innerFloor.rotation.x = -Math.PI / 2;
+      innerFloor.position.y = -0.015;
+      innerFloor.receiveShadow = true;
+      containerGroup.add(innerFloor);
+
+      // 2. Metallic structural frame (4 vertical corner posts + 4 open-top rim bars)
+      const postSize = 0.38;
+      const postGeo = new THREE.BoxGeometry(postSize, L + 0.2, postSize);
+      const corners = [
+        [-half - postSize * 0.5, -half - postSize * 0.5],
+        [half + postSize * 0.5, -half - postSize * 0.5],
+        [-half - postSize * 0.5, half + postSize * 0.5],
+        [half + postSize * 0.5, half + postSize * 0.5]
+      ];
+      for (const [cx, cz] of corners) {
+        const post = new THREE.Mesh(postGeo, metalMat);
+        post.position.set(cx, L / 2 - 0.1, cz);
+        post.castShadow = true;
+        containerGroup.add(post);
+      }
+
+      // Open-top rim frame (at y = L + 0.15)
+      const rimBarH = 0.30;
+      const rimBarW = 0.44;
+      const rimXGeo = new THREE.BoxGeometry(L + rimBarW * 2, rimBarH, rimBarW);
+      const rimZGeo = new THREE.BoxGeometry(rimBarW, rimBarH, L + rimBarW * 2);
+
+      const rimFront = new THREE.Mesh(rimXGeo, metalMat);
+      rimFront.position.set(0, L + rimBarH * 0.5, half + rimBarW * 0.5);
+      containerGroup.add(rimFront);
+
+      const rimBack = new THREE.Mesh(rimXGeo, metalMat);
+      rimBack.position.set(0, L + rimBarH * 0.5, -half - rimBarW * 0.5);
+      containerGroup.add(rimBack);
+
+      const rimLeft = new THREE.Mesh(rimZGeo, metalMat);
+      rimLeft.position.set(-half - rimBarW * 0.5, L + rimBarH * 0.5, 0);
+      containerGroup.add(rimLeft);
+
+      const rimRight = new THREE.Mesh(rimZGeo, metalMat);
+      rimRight.position.set(half + rimBarW * 0.5, L + rimBarH * 0.5, 0);
+      containerGroup.add(rimRight);
+
+      // Bottom exterior trim bars (strictly below y = 0 so 0 cm liquid is 100% visible)
+      const botTrimH = 0.18;
+      const botXGeo = new THREE.BoxGeometry(L + 0.8, botTrimH, 0.24);
+      const botZGeo = new THREE.BoxGeometry(0.24, botTrimH, L + 0.8);
+      for (const sign of [-1, 1]) {
+        const bx = new THREE.Mesh(botXGeo, metalMat);
+        bx.position.set(0, -botTrimH * 0.5 - 0.02, sign * (half + 0.24));
+        containerGroup.add(bx);
+
+        const bz = new THREE.Mesh(botZGeo, metalMat);
+        bz.position.set(sign * (half + 0.24), -botTrimH * 0.5 - 0.02, 0);
+        containerGroup.add(bz);
+      }
+
+      // 3. Four Semi-Transparent Metallic-Glass Side Walls (inner face at ±half)
+      const wallMat = new THREE.MeshPhysicalMaterial({
+        color: 0xcbd5e1,
+        metalness: 0.22,
+        roughness: 0.12,
+        transparent: true,
+        opacity: 0.15,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+
+      const frontWallMat = wallMat.clone();
+
+      // Back wall (-Z)
+      const wBack = new THREE.Mesh(new THREE.BoxGeometry(L, L, wallThick), wallMat);
+      wBack.position.set(0, L / 2, -half - wallThick * 0.5);
+      wBack.renderOrder = 3;
+      containerGroup.add(wBack);
+
+      // Front wall (+Z) - gets extra transparent in cross-section mode
+      frontWallMesh = new THREE.Mesh(new THREE.BoxGeometry(L, L, wallThick), frontWallMat);
+      frontWallMesh.position.set(0, L / 2, half + wallThick * 0.5);
+      frontWallMesh.renderOrder = 4;
+      containerGroup.add(frontWallMesh);
+
+      // Left wall (-X)
+      const wLeft = new THREE.Mesh(new THREE.BoxGeometry(wallThick, L, L), wallMat);
+      wLeft.position.set(-half - wallThick * 0.5, L / 2, 0);
+      wLeft.renderOrder = 3;
+      containerGroup.add(wLeft);
+
+      // Right wall (+X)
+      const wRight = new THREE.Mesh(new THREE.BoxGeometry(wallThick, L, L), wallMat);
+      wRight.position.set(half + wallThick * 0.5, L / 2, 0);
+      wRight.renderOrder = 3;
+      containerGroup.add(wRight);
+
+      // Subtle wireframe interior boundary lines for crisp spatial reading
+      const edgesGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(L, L, L));
+      const edgesMat = new THREE.LineBasicMaterial({
+        color: 0x94a3b8,
+        transparent: true,
+        opacity: 0.32
+      });
+      const wireframe = new THREE.LineSegments(edgesGeo, edgesMat);
+      wireframe.position.set(0, L / 2, 0);
+      containerGroup.add(wireframe);
+
+      // 4. Graduated Centimeter Ruler along front-right vertical edge (y = 0 to y = L)
+      const rulerTex = createRulerTexture(L);
+      const rulerW = 3.2;
+      const rulerGeo = new THREE.PlaneGeometry(rulerW, L);
+      const rulerMat = new THREE.MeshBasicMaterial({
+        map: rulerTex,
+        side: THREE.DoubleSide
+      });
+      const rulerMesh = new THREE.Mesh(rulerGeo, rulerMat);
+      // Placed right beside the front-right post so 0 cm aligns with y = 0 and 25 cm with y = 25
+      rulerMesh.position.set(half + 0.42 + rulerW * 0.5, L / 2, half + 0.25);
+      containerGroup.add(rulerMesh);
+
+      // Thin metallic backing for the ruler
+      const rulerBackGeo = new THREE.BoxGeometry(rulerW + 0.1, L + 0.1, 0.14);
+      const rulerBack = new THREE.Mesh(rulerBackGeo, darkMetalMat);
+      rulerBack.position.set(half + 0.42 + rulerW * 0.5, L / 2, half + 0.15);
+      containerGroup.add(rulerBack);
+
+      // 5. Dynamic Height Indicator Pointer gliding along the ruler at exact y = h_cm
+      rulerPointerGroup = new THREE.Group();
+      const pointerBarGeo = new THREE.BoxGeometry(1.15, 0.16, 0.24);
+      const pointerMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const pointerBar = new THREE.Mesh(pointerBarGeo, pointerMat);
+      pointerBar.position.set(half + 0.42, 0, half + 0.32);
+      rulerPointerGroup.add(pointerBar);
+
+      // Subtle horizontal reference hairline at exact y = h_cm
+      // Front face (half + 0.24) in Realistic/Thermal; cut plane (+0.05) in Cross-section
+      rulerHairlineFrontZ = half + 0.24;
+      const linePoints = [
+        new THREE.Vector3(-half, 0, 0),
+        new THREE.Vector3(half + 0.42, 0, 0)
+      ];
+      const hairlineGeo = new THREE.BufferGeometry().setFromPoints(linePoints);
+      const hairlineMat = new THREE.LineBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.72
+      });
+      rulerHairline = new THREE.Line(hairlineGeo, hairlineMat);
+      rulerHairline.position.z = rulerHairlineFrontZ;
+      rulerPointerGroup.add(rulerHairline);
+
+      rulerPointerSprite = createPointerBadge();
+      rulerPointerSprite.position.set(half + 0.42 + rulerW + 2.5, 0.0, half + 0.4);
+      rulerPointerGroup.add(rulerPointerSprite);
+
+      containerGroup.add(rulerPointerGroup);
+      scene.add(containerGroup);
+    }
+
+    // =========================================================================
+    // 4. DEFORMABLE FOAM MESH & 3D PROCEDURAL CELLULAR / THERMAL SHADER
+    // =========================================================================
+    let foamMesh = null;
+    let foamGeo = null;
+    let foamMat = null;
+    let foamBaseNormCoords = null; // Float32Array [nx, ny, nz] per vertex
+    let foamHalfW = 12.42; // L/2 - 0.08 cm clearance inside metal walls
+
+    const FOAM_VERTEX_SHADER = /* glsl */ `
+      attribute float aIsFrontFace;
+
+      varying vec3 vWorldPos;
+      varying vec3 vNormalDir;
+      varying float vIsFrontFace;
+
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vNormalDir = normalize(mat3(modelMatrix) * normal);
+        vIsFrontFace = aIsFrontFace;
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `;
+
+    const FOAM_FRAGMENT_SHADER = /* glsl */ `
+      precision highp float;
+
+      uniform float uHeight;
+      uniform float uHalfW;
+      uniform float uTcore;
+      uniform float uTamb;
+      uniform float uPorosity;
+      uniform float uRoughness;
+      uniform float uXOH;
+      uniform int uViewMode; // 0 = realistic, 1 = thermal, 2 = cross-section
+      uniform vec3 uKeyLightDir;
+      uniform vec3 uFillLightDir;
+      uniform vec3 uRimLightDir;
+
+      varying vec3 vWorldPos;
+      varying vec3 vNormalDir;
+      varying float vIsFrontFace;
+
+      // ---- 3D Hash & Voronoi Cellular Noise (procedural micro-cells) ----
+      vec3 hash33(vec3 p) {
+        p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+        p += dot(p, p.yxz + 33.33);
+        return fract((p.xxy + p.yxx) * p.zyx);
+      }
+
+      // Returns vec2(minDist1, edgeDist = minDist2 - minDist1)
+      vec2 voronoi3D(vec3 x) {
+        vec3 n = floor(x);
+        vec3 f = fract(x);
+        float d1 = 8.0;
+        float d2 = 8.0;
+        for (int k = -1; k <= 1; k++) {
+          for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+              vec3 g = vec3(float(i), float(j), float(k));
+              vec3 o = hash33(n + g);
+              vec3 r = g + o - f;
+              float d = dot(r, r);
+              if (d < d1) {
+                d2 = d1;
+                d1 = d;
+              } else if (d < d2) {
+                d2 = d;
+              }
+            }
+          }
+        }
+        return vec2(sqrt(d1), sqrt(d2) - sqrt(d1));
+      }
+
+      float valueNoise3D(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float n000 = hash33(i + vec3(0.0, 0.0, 0.0)).x;
+        float n100 = hash33(i + vec3(1.0, 0.0, 0.0)).x;
+        float n010 = hash33(i + vec3(0.0, 1.0, 0.0)).x;
+        float n110 = hash33(i + vec3(1.0, 1.0, 0.0)).x;
+        float n001 = hash33(i + vec3(0.0, 0.0, 1.0)).x;
+        float n101 = hash33(i + vec3(1.0, 0.0, 1.0)).x;
+        float n011 = hash33(i + vec3(0.0, 1.0, 1.0)).x;
+        float n111 = hash33(i + vec3(1.0, 1.0, 1.0)).x;
+        float nx00 = mix(n000, n100, f.x);
+        float nx10 = mix(n010, n110, f.x);
+        float nx01 = mix(n001, n101, f.x);
+        float nx11 = mix(n011, n111, f.x);
+        float nxy0 = mix(nx00, nx10, f.y);
+        float nxy1 = mix(nx01, nx11, f.y);
+        return mix(nxy0, nxy1, f.z);
+      }
+
+      // Scientific Ironbow / Inferno-inspired thermal colormap (20°C -> 140°C)
+      vec3 thermalPalette(float tNorm) {
+        float t = clamp(tNorm, 0.0, 1.0);
+        vec3 c0 = vec3(0.086, 0.078, 0.322); // 20°C deep indigo
+        vec3 c1 = vec3(0.357, 0.102, 0.522); // 44°C purple
+        vec3 c2 = vec3(0.722, 0.161, 0.435); // 68°C magenta-crimson
+        vec3 c3 = vec3(0.925, 0.345, 0.184); // 92°C fiery orange
+        vec3 c4 = vec3(0.976, 0.659, 0.145); // 116°C bright gold
+        vec3 c5 = vec3(1.000, 0.969, 0.761); // 140°C white-hot yellow
+
+        if (t < 0.20) return mix(c0, c1, t / 0.20);
+        if (t < 0.42) return mix(c1, c2, (t - 0.20) / 0.22);
+        if (t < 0.65) return mix(c2, c3, (t - 0.42) / 0.23);
+        if (t < 0.84) return mix(c3, c4, (t - 0.65) / 0.19);
+        return mix(c4, c5, (t - 0.84) / 0.16);
+      }
+
+      // 3D Robin-BC thermal distribution: hot adiabatic core -> cooler skin near metal walls
+      float computeLocalTempC(vec3 pos) {
+        float ax = clamp(abs(pos.x) / uHalfW, 0.0, 1.0);
+        float az = clamp(abs(pos.z) / uHalfW, 0.0, 1.0);
+        float yn = clamp(pos.y / max(uHeight, 0.2), 0.0, 1.0);
+
+        float fx = mix(0.56, 1.0, 1.0 - pow(ax, 2.2));
+        float fz = mix(0.56, 1.0, 1.0 - pow(az, 2.2));
+
+        float fy;
+        if (yn < 0.52) {
+          fy = mix(0.52, 1.0, 1.0 - pow((0.52 - yn) / 0.52, 2.0));
+        } else {
+          fy = mix(0.70, 1.0, 1.0 - pow((yn - 0.52) / 0.48, 2.0));
+        }
+
+        // Slight thermal uniformity when layer is very thin liquid
+        float thinMix = smoothstep(0.75, 4.5, uHeight);
+        float profile = mix(0.92, fx * fz * fy, thinMix);
+        return uTamb + (uTcore - uTamb) * profile;
+      }
+
+      void main() {
+        vec3 N = normalize(vNormalDir);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+
+        // Micro-cellular procedural structure scales gently with porosity
+        float poreVisibility = smoothstep(0.04, 0.88, uPorosity);
+        vec3 cellCoordFine = vWorldPos * 2.15;
+        vec3 cellCoordMed  = vWorldPos * 0.92;
+
+        vec2 vorFine = voronoi3D(cellCoordFine);
+        vec2 vorMed  = voronoi3D(cellCoordMed);
+        float fbm    = valueNoise3D(vWorldPos * 3.8) * 0.6 + valueNoise3D(vWorldPos * 8.2) * 0.4;
+
+        // Cell cavity depression (pores are recessed, cell struts slightly raised)
+        float poreDepth = (1.0 - smoothstep(0.0, 0.55, vorFine.x)) * 0.68
+                        + (1.0 - smoothstep(0.0, 0.48, vorMed.x)) * 0.32;
+        float relief = (poreDepth * 0.8 + (fbm - 0.5) * 0.35) * poreVisibility;
+
+        // Screen-space bump normal perturbation (smooth mirror when liquid, micro-porous when foam)
+        vec3 dPosX = dFdx(vWorldPos);
+        vec3 dPosY = dFdy(vWorldPos);
+        float dRelX = dFdx(relief);
+        float dRelY = dFdy(relief);
+        vec3 bumpGrad = normalize(cross(dPosY, N)) * dRelX + normalize(cross(N, dPosX)) * dRelY;
+        float bumpStrength = mix(0.0, 2.4, poreVisibility);
+        if (uViewMode == 2 && vIsFrontFace > 0.5) {
+          bumpStrength *= 1.35; // Emphasize open-cell cut texture
+        }
+        vec3 Nb = normalize(N - bumpGrad * bumpStrength);
+
+        // Micro ambient occlusion inside foam pores
+        float poreAO = 1.0 - poreDepth * 0.34 * poreVisibility;
+
+        // ---- Albedo & Emissive by View Mode ----
+        vec3 baseColor;
+        float roughness = clamp(uRoughness, 0.08, 0.95);
+        float emissiveMix = 0.0;
+
+        bool isCutPlane = (uViewMode == 2 && vIsFrontFace > 0.5);
+
+        if (uViewMode == 0) {
+          // REALISTA: amber glossy polyol/TDI liquid -> creamy milky -> warm matte PU sponge
+          vec3 liquidColor = vec3(0.68, 0.43, 0.13);  // Warm honey-amber liquid
+          vec3 creamColor  = vec3(0.92, 0.85, 0.68);  // Creamy nucleating emulsion
+          vec3 foamColor   = vec3(0.94, 0.89, 0.75);  // Cured flexible PU sponge
+
+          float tCream = smoothstep(0.0, 0.55, uPorosity);
+          float tCure  = smoothstep(0.35, 0.95, uXOH);
+          baseColor = mix(liquidColor, creamColor, tCream);
+          baseColor = mix(baseColor, foamColor, tCure);
+
+          // Subtle warm core tint & micro-cell variation
+          baseColor *= (0.94 + 0.10 * fbm);
+          baseColor *= poreAO;
+        } else if (uViewMode == 1 || isCutPlane) {
+          // TÉRMICA or exposed CUT PLANE in Corte Transversal
+          float localT = computeLocalTempC(vWorldPos);
+          float tNorm = (localT - 20.0) / 120.0; // Maps 20°C..140°C -> 0..1
+          baseColor = thermalPalette(tNorm);
+
+          // Crisp screen-space anti-aliased isotherm lines every 15 °C (no blotches at flat core peak!)
+          float isoVal = localT / 15.0;
+          float fw = fwidth(isoVal);
+          float isoDistPx = abs(fract(isoVal + 0.5) - 0.5) / max(fw, 0.0001);
+          float isoLine = (1.0 - smoothstep(0.65, 1.75, isoDistPx)) * smoothstep(0.0025, 0.012, fw);
+          float isoAlpha = isCutPlane ? 0.38 : 0.14;
+          baseColor = mix(baseColor, vec3(0.05, 0.05, 0.12), isoLine * isoAlpha * smoothstep(28.0, 42.0, uTcore));
+
+          // Modulate lightly with cellular texture so pores remain visible
+          baseColor *= mix(0.84, 1.04, poreAO);
+          emissiveMix = isCutPlane ? 0.48 : 0.38;
+        } else {
+          // Exterior walls of Corte Transversal: realistic foam with subtle thermal hint
+          vec3 liquidColor = vec3(0.68, 0.43, 0.13);
+          vec3 foamColor   = vec3(0.92, 0.86, 0.72);
+          vec3 realCol = mix(liquidColor, foamColor, smoothstep(0.0, 0.65, uPorosity)) * poreAO;
+
+          float localT = computeLocalTempC(vWorldPos);
+          vec3 thermCol = thermalPalette((localT - 20.0) / 120.0);
+          baseColor = mix(realCol, thermCol, 0.28);
+        }
+
+        // ---- Physically-Inspired Lighting (Diffuse + Specular + Fresnel) ----
+        vec3 L1 = normalize(uKeyLightDir);
+        vec3 L2 = normalize(uFillLightDir);
+        vec3 L3 = normalize(uRimLightDir);
+
+        float diff1 = max(dot(Nb, L1), 0.0);
+        float diff2 = max(dot(Nb, L2), 0.0);
+        float diff3 = max(dot(Nb, L3), 0.0);
+
+        // Specular sharpness transitions dramatically from glossy liquid (r=0.12) to matte foam (r=0.90)
+        float gloss = 1.0 - smoothstep(0.12, 0.75, roughness);
+        float specPower = mix(140.0, 6.0, pow(roughness, 0.7));
+        float specIntensity = mix(1.25, 0.045, roughness);
+
+        vec3 H1 = normalize(L1 + V);
+        vec3 H2 = normalize(L2 + V);
+        vec3 H3 = normalize(normalize(vec3(0.0, 1.0, 0.15)) + V);
+        float spec1 = pow(max(dot(Nb, H1), 0.0), specPower) * specIntensity;
+        float spec2 = pow(max(dot(Nb, H2), 0.0), specPower * 0.7) * specIntensity * 0.4;
+        float specTop = pow(max(dot(Nb, H3), 0.0), 42.0) * 0.55 * gloss;
+
+        // Procedural studio softbox reflection visible on glossy liquid phase (t ≈ 0 s)
+        vec3 R = reflect(-V, Nb);
+        float softbox = smoothstep(0.32, 0.82, R.y) * smoothstep(-0.3, 0.65, R.x * 0.5 + R.z * 0.5);
+        vec3 envRefl = vec3(0.88, 0.94, 1.0) * softbox * 0.48 * gloss;
+
+        // Wet Fresnel sheen strongest at low roughness (liquid phase)
+        float fresnel = pow(1.0 - max(dot(Nb, V), 0.0), 3.2) * mix(0.65, 0.035, roughness);
+
+        // Soft ambient + directional sum
+        vec3 ambient = baseColor * (0.36 + 0.14 * max(Nb.y, 0.0));
+        vec3 diffuse = baseColor * (diff1 * 0.78 + diff2 * 0.28 + diff3 * 0.22);
+        vec3 specular = vec3(1.0, 0.98, 0.94) * (spec1 + spec2 + specTop)
+                      + vec3(0.85, 0.93, 1.0) * fresnel
+                      + envRefl;
+
+        vec3 litColor = ambient + diffuse + specular;
+        vec3 finalColor = mix(litColor, baseColor * 1.05, emissiveMix);
+
+        gl_FragColor = vec4(finalColor, 1.0);
+      }
+    `;
+
+    function buildFoamMesh(L) {
+      if (foamMesh) {
+        scene.remove(foamMesh);
+        foamGeo.dispose();
+        foamMat.dispose();
+      }
+
+      foamHalfW = L / 2 - 0.08; // 0.08 cm clearance inside metal walls (never clips!)
+      const segX = 34;
+      const segY = 22;
+      const segZ = 34;
+
+      foamGeo = new THREE.BoxGeometry(2, 1, 2, segX, segY, segZ);
+      const posAttr = foamGeo.attributes.position;
+      const normAttr = foamGeo.attributes.normal;
+      const count = posAttr.count;
+
+      foamBaseNormCoords = new Float32Array(count * 3);
+      const isFrontFaceArr = new Float32Array(count);
+
+      for (let i = 0; i < count; i++) {
+        const nx = posAttr.getX(i);          // [-1, 1]
+        const ny = posAttr.getY(i) + 0.5;    // [0, 1] -> bottom strictly 0!
+        const nz = posAttr.getZ(i);          // [-1, 1]
+
+        foamBaseNormCoords[i * 3] = nx;
+        foamBaseNormCoords[i * 3 + 1] = ny;
+        foamBaseNormCoords[i * 3 + 2] = nz;
+
+        // Identify vertices belonging strictly to the +Z face (becomes the cut face in cross-section)
+        isFrontFaceArr[i] = normAttr.getZ(i) > 0.5 ? 1.0 : 0.0;
+      }
+
+      foamGeo.setAttribute('aIsFrontFace', new THREE.BufferAttribute(isFrontFaceArr, 1));
+
+      foamMat = new THREE.ShaderMaterial({
+        vertexShader: FOAM_VERTEX_SHADER,
+        fragmentShader: FOAM_FRAGMENT_SHADER,
+        uniforms: {
+          uHeight: { value: 0.76 },
+          uHalfW: { value: foamHalfW },
+          uTcore: { value: 22.75 },
+          uTamb: { value: state.T_amb_C },
+          uPorosity: { value: 0.0 },
+          uRoughness: { value: 0.12 },
+          uXOH: { value: 0.0 },
+          uViewMode: { value: 0 },
+          uKeyLightDir: { value: keyLight.position.clone().normalize() },
+          uFillLightDir: { value: fillLight.position.clone().normalize() },
+          uRimLightDir: { value: rimLight.position.clone().normalize() }
+        }
+      });
+
+      foamMesh = new THREE.Mesh(foamGeo, foamMat);
+      foamMesh.castShadow = true;
+      foamMesh.receiveShadow = true;
+      foamMesh.renderOrder = 1;
+      scene.add(foamMesh);
+    }
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function updateFoamGeometry(frame) {
+      if (!foamGeo || !foamMat) return;
+
+      const h = frame.h_cm;
+      const isCutaway = state.viewMode === 'cross-section';
+
+      // Parabolic crown amplitude grows smoothly with gelification (X_OH) and rise height
+      // Zero-mean dome function ensures exact conservation of volume V = W^2 * h_cm
+      const maxCrown = 1.55 * (state.L / 25.0);
+      const heightFactor = Math.max(0, Math.min(1, (h - 0.85) / (18.0 * (state.L / 25.0))));
+      const gelFactor = smoothstep(0.04, 0.75, frame.X_OH);
+      const crownAmp = maxCrown * heightFactor * gelFactor;
+
+      // Mean of dome(u,w) = 0.65*(1-u^2)*(1-w^2) + 0.35*(1 - 0.5*(u^2+w^2)) over [-1,1]^2:
+      // 0.65 * (4/9) + 0.35 * (2/3) = 0.522222
+      const DOME_MEAN = 0.522222;
+
+      const posAttr = foamGeo.attributes.position;
+      const count = posAttr.count;
+      const hw = foamHalfW;
+
+      for (let i = 0; i < count; i++) {
+        const nx = foamBaseNormCoords[i * 3];
+        const ny = foamBaseNormCoords[i * 3 + 1];
+        const nz = foamBaseNormCoords[i * 3 + 2];
+
+        const x = nx * hw;
+        // In cutaway mode, slice cleanly down the center plane z = 0 (keeping rear half [-hw, 0])
+        const z = isCutaway ? ((nz + 1.0) * 0.5 - 1.0) * hw : nz * hw;
+
+        const u = x / hw;
+        const w = z / hw;
+        const u2 = u * u;
+        const w2 = w * w;
+        const dome = 0.65 * (1.0 - u2) * (1.0 - w2) + 0.35 * (1.0 - 0.5 * (u2 + w2));
+
+        const topY = Math.max(0.05, h + crownAmp * (dome - DOME_MEAN));
+        // Base vertices (ny == 0) stay MATHEMATICALLY at y = 0.0
+        const y = ny * topY;
+
+        posAttr.setXYZ(i, x, y, z);
+      }
+
+      posAttr.needsUpdate = true;
+      foamGeo.computeVertexNormals();
+      foamGeo.computeBoundingSphere();
+
+      // Update shader uniforms
+      foamMat.uniforms.uHeight.value = h;
+      foamMat.uniforms.uHalfW.value = hw;
+      foamMat.uniforms.uTcore.value = frame.T_C;
+      foamMat.uniforms.uTamb.value = state.T_amb_C;
+      foamMat.uniforms.uPorosity.value = frame.porosidad;
+      foamMat.uniforms.uRoughness.value = frame.rugosidad_3d;
+      foamMat.uniforms.uXOH.value = frame.X_OH;
+      foamMat.uniforms.uViewMode.value =
+        state.viewMode === 'realistic' ? 0 : (state.viewMode === 'thermal' ? 1 : 2);
+
+      // Keep front glass wall extra clear when viewing cross-section
+      if (frontWallMesh) {
+        frontWallMesh.material.opacity = isCutaway ? 0.04 : 0.15;
+      }
+
+      // Sync graduated ruler height pointer to exact h_cm
+      if (rulerPointerGroup) {
+        rulerPointerGroup.position.y = h;
+        updatePointerBadge(h);
+      }
+      if (rulerHairline) {
+        rulerHairline.position.z = isCutaway ? 0.05 : rulerHairlineFrontZ;
+      }
+    }
+
+    // =========================================================================
+    // 5. SYNCHRONIZED 2D TELEMETRY CHARTS (HiDPI Canvas)
+    // =========================================================================
+    const chartMeta = {};
+
+    function resizeCharts() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      for (const [key, canvas] of Object.entries(chartCanvases)) {
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(200, Math.floor(rect.width));
+        const h = Math.max(70, Math.floor(rect.height));
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        chartMeta[key] = { w, h, dpr };
+      }
+    }
+
+    function drawChartBase(ctx, w, h, pad, yTicks, yFormatter) {
+      ctx.clearRect(0, 0, w, h);
+
+      const plotW = w - pad.l - pad.r;
+      const plotH = h - pad.t - pad.b;
+
+      // Subtle horizontal grid lines & Y labels
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      for (const tick of yTicks) {
+        const y = pad.t + plotH * (1 - tick.norm);
+        ctx.beginPath();
+        ctx.moveTo(pad.l, y);
+        ctx.lineTo(w - pad.r, y);
+        ctx.stroke();
+        ctx.fillText(yFormatter(tick.val), pad.l - 4, y);
+      }
+
+      // Vertical time grid (0, 60, 120, 180 s)
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (const ts of [0, 60, 120, 180]) {
+        const x = pad.l + (ts / state.tMax) * plotW;
+        ctx.beginPath();
+        ctx.moveTo(x, pad.t);
+        ctx.lineTo(x, pad.t + plotH);
+        ctx.stroke();
+        ctx.fillText(`${ts}s`, x, pad.t + plotH + 2);
+      }
+
+      return { plotW, plotH };
+    }
+
+    function drawCursor(ctx, xCursor, pad, plotH, points) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(xCursor, pad.t);
+      ctx.lineTo(xCursor, pad.t + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (const pt of points) {
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(xCursor, pt.y, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawAllCharts(currentFrame) {
+      const frames = state.frames;
+      if (!frames.length) return;
+
+      const pad = { l: 34, r: 8, t: 6, b: 14 };
+      const step = Math.max(1, Math.floor(frames.length / 240));
+      const tNormNow = currentFrame.t / state.tMax;
+
+      // ---- 1. Height h(t) ----
+      {
+        const key = 'h';
+        const { w, h, dpr } = chartMeta[key];
+        const ctx = chartCanvases[key].getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const yMax = Math.max(26, state.L + 1);
+        const yTicks = [0, 10, 20, 25].map(v => ({ val: v, norm: v / yMax }));
+        const { plotW, plotH } = drawChartBase(ctx, w, h, pad, yTicks, v => `${v}`);
+
+        // Simulated curve
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < frames.length; i += step) {
+          const f = frames[i];
+          const x = pad.l + (f.t / state.tMax) * plotW;
+          const y = pad.t + plotH * (1 - f.h_cm / yMax);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Reference height scatter points (for L = 25 cm)
+        if (Math.abs(state.L - 25.0) < 0.1) {
+          ctx.fillStyle = '#f43f5e';
+          for (const [te, he] of LAB_EXP_POINTS) {
+            const x = pad.l + (te / state.tMax) * plotW;
+            const y = pad.t + plotH * (1 - he / yMax);
+            ctx.beginPath();
+            ctx.arc(x, y, 2.0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        const xNow = pad.l + tNormNow * plotW;
+        const yNow = pad.t + plotH * (1 - currentFrame.h_cm / yMax);
+        drawCursor(ctx, xNow, pad, plotH, [{ y: yNow, color: '#38bdf8' }]);
+        ctx.restore();
+      }
+
+      // ---- 2. Temperature T(t) ----
+      {
+        const key = 't';
+        const { w, h, dpr } = chartMeta[key];
+        const ctx = chartCanvases[key].getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const yMin = 15, yMax = 150;
+        const yTicks = [20, 60, 100, 140].map(v => ({ val: v, norm: (v - yMin) / (yMax - yMin) }));
+        const { plotW, plotH } = drawChartBase(ctx, w, h, pad, yTicks, v => `${v}°`);
+
+        // Ambient dashed reference
+        const yAmb = pad.t + plotH * (1 - (state.T_amb_C - yMin) / (yMax - yMin));
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pad.l, yAmb);
+        ctx.lineTo(w - pad.r, yAmb);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // T curve
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < frames.length; i += step) {
+          const f = frames[i];
+          const x = pad.l + (f.t / state.tMax) * plotW;
+          const y = pad.t + plotH * (1 - (f.T_C - yMin) / (yMax - yMin));
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        const xNow = pad.l + tNormNow * plotW;
+        const yNow = pad.t + plotH * (1 - (currentFrame.T_C - yMin) / (yMax - yMin));
+        drawCursor(ctx, xNow, pad, plotH, [{ y: yNow, color: '#fb7185' }]);
+        ctx.restore();
+      }
+
+      // ---- 3. Conversions X_OH & X_H2O ----
+      {
+        const key = 'x';
+        const { w, h, dpr } = chartMeta[key];
+        const ctx = chartCanvases[key].getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const yTicks = [0, 0.5, 1.0].map(v => ({ val: v, norm: v }));
+        const { plotW, plotH } = drawChartBase(ctx, w, h, pad, yTicks, v => v.toFixed(1));
+
+        // X_OH (green)
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < frames.length; i += step) {
+          const f = frames[i];
+          const x = pad.l + (f.t / state.tMax) * plotW;
+          const y = pad.t + plotH * (1 - f.X_OH);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // X_H2O (amber dashed)
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.7;
+        ctx.setLineDash([4, 2]);
+        ctx.beginPath();
+        for (let i = 0; i < frames.length; i += step) {
+          const f = frames[i];
+          const x = pad.l + (f.t / state.tMax) * plotW;
+          const y = pad.t + plotH * (1 - f.X_H2O);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const xNow = pad.l + tNormNow * plotW;
+        const yOH = pad.t + plotH * (1 - currentFrame.X_OH);
+        const yH2O = pad.t + plotH * (1 - currentFrame.X_H2O);
+        drawCursor(ctx, xNow, pad, plotH, [
+          { y: yOH, color: '#4ade80' },
+          { y: yH2O, color: '#fbbf24' }
+        ]);
+        ctx.restore();
+      }
+
+      // ---- 4. Apparent Density (log scale) & Porosity ----
+      {
+        const key = 'rho';
+        const { w, h, dpr } = chartMeta[key];
+        const ctx = chartCanvases[key].getContext('2d');
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const logMin = Math.log10(25);
+        const logMax = Math.log10(1250);
+        const rhoNorm = v => (Math.log10(Math.max(25, v)) - logMin) / (logMax - logMin);
+
+        const yTicks = [30, 100, 300, 1000].map(v => ({ val: v, norm: rhoNorm(v) }));
+        const { plotW, plotH } = drawChartBase(ctx, w, h, pad, yTicks, v => `${v}`);
+
+        // Subtle Porosity curve (0..1 mapped to plot height)
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        for (let i = 0; i < frames.length; i += step) {
+          const f = frames[i];
+          const x = pad.l + (f.t / state.tMax) * plotW;
+          const y = pad.t + plotH * (1 - f.porosidad);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Density curve (purple, log10)
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        for (let i = 0; i < frames.length; i += step) {
+          const f = frames[i];
+          const x = pad.l + (f.t / state.tMax) * plotW;
+          const y = pad.t + plotH * (1 - rhoNorm(f.densidad_kg_m3));
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        const xNow = pad.l + tNormNow * plotW;
+        const yRho = pad.t + plotH * (1 - rhoNorm(currentFrame.densidad_kg_m3));
+        const yPor = pad.t + plotH * (1 - currentFrame.porosidad);
+        drawCursor(ctx, xNow, pad, plotH, [
+          { y: yPor, color: '#22d3ee' },
+          { y: yRho, color: '#c084fc' }
+        ]);
+        ctx.restore();
+      }
+    }
+
+    // Allow clicking/scrubbing directly on any chart!
+    function attachChartScrubbing() {
+      const padL = 34, padR = 8;
+      for (const canvas of Object.values(chartCanvases)) {
+        let dragging = false;
+        const scrubFromEvent = (e) => {
+          if (!state.frames.length) return;
+          const rect = canvas.getBoundingClientRect();
+          const relX = e.clientX - rect.left;
+          const frac = Math.max(0, Math.min(1, (relX - padL) / (rect.width - padL - padR)));
+          setSimTime(frac * state.tMax);
+        };
+        canvas.addEventListener('pointerdown', (e) => {
+          dragging = true;
+          canvas.setPointerCapture(e.pointerId);
+          scrubFromEvent(e);
+        });
+        canvas.addEventListener('pointermove', (e) => {
+          if (dragging) scrubFromEvent(e);
+        });
+        canvas.addEventListener('pointerup', () => { dragging = false; });
+        canvas.addEventListener('pointercancel', () => { dragging = false; });
+      }
+    }
+
+    // =========================================================================
+    // 6. HUD SYNC & PHASE DETECTION
+    // =========================================================================
+    function getPhaseInfo(frame) {
+      if (frame.porosidad < 0.02) {
+        return { label: 'Mezcla líquida inicial (Cream time)', color: '#f59e0b' };
+      }
+      if (frame.t < 45) {
+        return { label: 'Nucleación de CO₂ y crema', color: '#fbbf24' };
+      }
+      if (frame.X_H2O < 0.90) {
+        return { label: 'Expansión activa (Soplado + Gel)', color: '#38bdf8' };
+      }
+      if (frame.t < 146) {
+        return { label: 'Gelificación y pico exotérmico', color: '#f43f5e' };
+      }
+      return { label: 'Espuma curada · Enfriamiento lento', color: '#4ade80' };
+    }
+
+    function updateHUD(frame) {
+      elTimeDisplay.textContent = `t = ${frame.t.toFixed(2)} s`;
+      elTimeline.value = String(state.frameIdx);
+      elFrameCounter.textContent = `Frame ${state.frameIdx} / ${state.frames.length - 1}`;
+      elRoughnessReadout.textContent = `Rugosidad: ${frame.rugosidad_3d.toFixed(2)}`;
+
+      const volCm3 = frame.h_cm * state.L * state.L;
+      // Estimated wall-skin temperature matching shader Robin-BC profile (~0.56 at mid-wall)
+      const thinMix = smoothstep(0.75, 4.5, frame.h_cm);
+      const skinRatio = 0.92 * (1 - thinMix) + 0.56 * thinMix;
+      const tSkinC = state.T_amb_C + (frame.T_C - state.T_amb_C) * skinRatio;
+
+      elKpiH.textContent = `${frame.h_cm.toFixed(2)} cm`;
+      elKpiV.textContent = `Vol: ${Math.round(volCm3).toLocaleString('en-US')} cm³`;
+      elKpiT.textContent = `${frame.T_C.toFixed(2)} °C`;
+      elKpiTSkin.textContent = `Piel est.: ${tSkinC.toFixed(1)} °C`;
+      elKpiX.textContent = `${(frame.X_OH * 100).toFixed(1)}% / ${(frame.X_H2O * 100).toFixed(1)}%`;
+      elKpiVisc.textContent = `μ* norm: ${frame.viscosidad_norm.toFixed(3)}`;
+      elKpiRho.textContent = `${frame.densidad_kg_m3.toFixed(1)}`;
+      elKpiPor.textContent = `Porosidad ε: ${(frame.porosidad * 100).toFixed(1)}%`;
+
+      // Thermal legend markers (20°C to 140°C)
+      const corePct = Math.max(0, Math.min(100, ((frame.T_C - 20) / 120) * 100));
+      const skinPct = Math.max(0, Math.min(100, ((tSkinC - 20) / 120) * 100));
+      elMarkerCore.style.left = `${corePct}%`;
+      elMarkerSkin.style.left = `${skinPct}%`;
+      elLegCore.textContent = `${frame.T_C.toFixed(1)} °C`;
+      elLegSkin.textContent = `${tSkinC.toFixed(1)} °C`;
+
+      // Phase badge
+      const phase = getPhaseInfo(frame);
+      elPhaseLabel.textContent = phase.label;
+      elPhaseDot.style.background = phase.color;
+      elPhaseDot.style.color = phase.color;
+    }
+
+    function applyFrame(idx) {
+      if (!state.frames.length) return;
+      state.frameIdx = Math.max(0, Math.min(state.frames.length - 1, idx));
+      const frame = state.frames[state.frameIdx];
+      state.simTime = frame.t;
+
+      updateFoamGeometry(frame);
+      updateHUD(frame);
+      drawAllCharts(frame);
+    }
+
+    function setSimTime(tSec) {
+      const clamped = Math.max(0, Math.min(state.tMax, tSec));
+      state.simTime = clamped;
+      const idx = Math.round(clamped * state.fps);
+      applyFrame(idx);
+    }
+
+    // =========================================================================
+    // 7. UI CONTROLS & EVENTS
+    // =========================================================================
+    function setPlaying(shouldPlay) {
+      if (shouldPlay && state.frameIdx >= state.frames.length - 1) {
+        state.simTime = 0;
+        applyFrame(0);
+      }
+      state.playing = shouldPlay;
+      elBtnPlay.textContent = state.playing ? '⏸ Pause' : '▶ Play';
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === mode);
+      });
+
+      const showThermalLegend = mode === 'thermal' || mode === 'cross-section';
+      elThermalLegend.classList.toggle('hidden', !showThermalLegend);
+
+      if (mode === 'realistic') {
+        elModeHint.textContent = 'PBR · Líquido → Poroso';
+      } else if (mode === 'thermal') {
+        elModeHint.textContent = 'Termografía · Núcleo → Piel';
+      } else {
+        elModeHint.textContent = 'Plano z = 0 · Gradiente interno';
+      }
+
+      if (state.frames.length) {
+        applyFrame(state.frameIdx);
+      }
+    }
+
+    elBtnPlay.addEventListener('click', () => setPlaying(!state.playing));
+
+    elBtnRestart.addEventListener('click', () => {
+      setPlaying(false);
+      setSimTime(0);
+    });
+
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.speed = Number(btn.dataset.speed);
+        document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+
+    elTimeline.addEventListener('input', () => {
+      const idx = Number(elTimeline.value);
+      applyFrame(idx);
+    });
+
+    document.querySelectorAll('.timeline-ticks button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setSimTime(Number(btn.dataset.jump));
+      });
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+    });
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      camera.position.copy(DEFAULT_CAM_POS);
+      controls.target.copy(DEFAULT_CAM_TARGET);
+      controls.update();
+    });
+
+    document.getElementById('btn-front-cam').addEventListener('click', () => {
+      camera.position.set(4.2, 13.2, 68);
+      controls.target.set(4.2, 12.2, 0);
+      controls.update();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
+        e.preventDefault();
+        setPlaying(!state.playing);
+      }
+    });
+
+    // Expose a clean debug/inspection handle on window for automated verification
+    window.__puSim = {
+      setTime: (t) => { setPlaying(false); setSimTime(t); },
+      setMode: (m) => setViewMode(m),
+      setSpeed: (s) => {
+        state.speed = s;
+        document.querySelectorAll('.speed-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === s));
+      },
+      setPlaying: (p) => setPlaying(p),
+      getState: () => ({
+        t: state.simTime,
+        frameIdx: state.frameIdx,
+        playing: state.playing,
+        speed: state.speed,
+        viewMode: state.viewMode,
+        frame: state.frames[state.frameIdx] || null,
+        foamYMin: foamGeo ? (() => {
+          const p = foamGeo.attributes.position;
+          let minY = Infinity, maxY = -Infinity, maxAbsX = 0, maxAbsZ = 0;
+          for (let i = 0; i < p.count; i++) {
+            const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            if (Math.abs(x) > maxAbsX) maxAbsX = Math.abs(x);
+            if (Math.abs(z) > maxAbsZ) maxAbsZ = Math.abs(z);
+          }
+          return { minY, maxY, maxAbsX, maxAbsZ };
+        })() : null
+      })
+    };
+
+    // =========================================================================
+    // 8. RESIZE & ANIMATION LOOP
+    // =========================================================================
+    function handleResize() {
+      const vp = elCanvas3D.parentElement;
+      const w = vp.clientWidth;
+      const h = vp.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      resizeCharts();
+      if (state.frames.length) {
+        drawAllCharts(state.frames[state.frameIdx]);
+      }
+    }
+
+    window.addEventListener('resize', handleResize);
+
+    function animate(nowMs) {
+      requestAnimationFrame(animate);
+
+      if (state.lastRafTime === 0) state.lastRafTime = nowMs;
+      const dtSec = Math.min(0.1, (nowMs - state.lastRafTime) / 1000);
+      state.lastRafTime = nowMs;
+
+      if (state.playing && state.frames.length) {
+        state.simTime += dtSec * state.speed;
+        if (state.simTime >= state.tMax) {
+          state.simTime = state.tMax;
+          setPlaying(false);
+        }
+        const nextIdx = Math.min(state.frames.length - 1, Math.round(state.simTime * state.fps));
+        if (nextIdx !== state.frameIdx) {
+          applyFrame(nextIdx);
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 9. BOOTSTRAP: FETCH TELEMETRY JSON & INITIALIZE SCENE
+    // =========================================================================
+    async function init() {
+      handleResize();
+      attachChartScrubbing();
+
+      try {
+        const res = await fetch(JSON_URL);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} al cargar ${JSON_URL}`);
+        }
+        const data = await res.json();
+        state.data = data;
+        state.frames = data.frames || [];
+        if (!state.frames.length) {
+          throw new Error('El JSON de telemetría no contiene frames.');
+        }
+
+        const params = data.metadata?.parametros || {};
+        state.L = params.L_cm || 25.0;
+        state.fps = params.fps || 30;
+        state.tMax = params.t_fin_s || state.frames[state.frames.length - 1].t;
+        state.T_amb_C = (params.T_amb_K ? params.T_amb_K - 273.15 : state.frames[0].T_C);
+
+        // Update metadata UI
+        const checks = data.metadata?.validacion_fisica || {};
+        const totalChecks = Object.keys(checks).length;
+        const okChecks = Object.values(checks).filter(Boolean).length;
+        elValidationBadge.textContent = `${okChecks}/${totalChecks} Tests Físicos OK`;
+        if (okChecks !== totalChecks) {
+          elValidationBadge.style.color = '#fb7185';
+          elValidationBadge.style.borderColor = 'rgba(244, 63, 94, 0.45)';
+          elValidationBadge.style.background = 'rgba(244, 63, 94, 0.16)';
+        }
+
+        const mTotal = (params.m_poliol_g || 0) + (params.m_h2o_g || 0) +
+          (params.m_silicona_g || 0) + (params.m_amina_g || 0) +
+          (params.m_sn_g || 0) + (params.m_tdi_g || 0);
+        elMetaCube.textContent = `Recipiente cúbico metálico ${state.L} × ${state.L} × ${state.L} cm`;
+        elMetaMass.textContent = `m₀ = ${mTotal.toFixed(2)} g`;
+
+        elTimeline.max = String(state.frames.length - 1);
+        elTimeTotal.textContent = `/ ${state.tMax.toFixed(1)} s`;
+
+        buildContainer(state.L);
+        buildFoamMesh(state.L);
+        applyFrame(0);
+
+        elStatusOverlay.classList.add('hidden');
+        requestAnimationFrame(animate);
+      } catch (err) {
+        console.error('Error inicializando simulación 3D:', err);
+        elStatusText.textContent = `Error: ${err.message}. Asegúrate de servir la carpeta con un servidor HTTP local.`;
+        elStatusText.style.color = '#fb7185';
+      }
+    }
+
+    init();
+  </script>
+</body>
+
+</html>
