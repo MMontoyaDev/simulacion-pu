@@ -48,20 +48,7 @@ python -m http.server 8765 --bind 127.0.0.1
 
 Abrir en el navegador: `http://127.0.0.1:8765/`
 
-### 3. Compartir mediante túnel público (Pinggy)
-
-Con el servidor local activo en el puerto `8765`, abrir un túnel SSH con Pinggy:
-
-```powershell
-ssh -p 443 -R0:127.0.0.1:8765 a.pinggy.io
-```
-
-> **Nota:** Si solicita contraseña, pulsa **Enter** directamente (acceso anónimo).
-
-**Alternativas descartadas en esta red:**
-- `trycloudflare.com`: presentó fallos de resolución DNS en esta red.
-- `localhost.run`: aplicó límites de velocidad (*rate limiting*) en el plan gratuito.
-
 ## Licencia
 
-Distribuido bajo licencia [MIT](LICENSE).
+Distribuido bajo la Licencia MIT.  
+Autor: Miguel Ángel Montoya García · Ingeniería de Datos y Procesos
